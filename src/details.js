@@ -232,17 +232,18 @@ function uploadDetails(items){
 function renderDetails(w,h,axes){
   const have=detailBatches.some(b=>$(b.sign?'signs':'entities').checked);
   // Keep valid sampler bindings even if the scene has no detail geometry.
-  if(!depthTarget||depthTarget.w!==w||depthTarget.h!==h){
+  const width=have?canvas.width:1,height=have?canvas.height:1;
+  if(!depthTarget||depthTarget.w!==width||depthTarget.h!==height){
     if(depthTarget){
       gl.deleteFramebuffer(depthTarget.fbo);gl.deleteTexture(depthTarget.color);gl.deleteTexture(depthTarget.depth);
     }
-    const color=upload(5,gl.RGBA8,w,h,gl.RGBA,gl.UNSIGNED_BYTE,null);
-    const depth=upload(6,gl.DEPTH_COMPONENT24,w,h,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+    const color=upload(5,gl.RGBA8,width,height,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    const depth=upload(6,gl.DEPTH_COMPONENT24,width,height,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
     const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('实体深度缓冲不可用');
-    depthTarget={color,depth,w,h,fbo};
+    depthTarget={color,depth,w:width,h:height,fbo};
   }
   if(!have||spp!==0)return have;
   gl.bindFramebuffer(gl.FRAMEBUFFER,depthTarget.fbo);

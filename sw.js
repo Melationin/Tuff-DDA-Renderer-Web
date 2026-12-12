@@ -1,8 +1,8 @@
 // Change the revision whenever deploying a new set of static files.
 const prefix='tuff:'+self.registration.scope+':';
-const version=prefix+'v3';
+const version=prefix+'v5';
 const files=['./index.html','./src/viewer.css',
-  ...['demo','loader','models','materials','details','fluid','shapes','view','viewer'].map(n=>'./src/'+n+'.js')
+  ...['demo','loader','models','materials','details','fluid','shapes','view','viewer','touch'].map(n=>'./src/'+n+'.js')
 ].map(path=>new URL(path,self.registration.scope).href);
 
 self.addEventListener('install',event=>event.waitUntil((async()=>{

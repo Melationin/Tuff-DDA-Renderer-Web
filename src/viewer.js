@@ -1,9 +1,10 @@
 const $=id=>document.getElementById(id), canvas=$('view');
 const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
-let resolveProgram,targets=[],spp=0,side=0;
+let resolveProgram,targets=[],spp=0,side=0,renderWidth=0,renderHeight=0;
 let scene,program,gpu=[],pack,worker,revision=0,packId=0,msgTimer;
 let yaw=-.75*Math.PI,pitch=-.15*Math.PI,speed=12,eye=[0,0,0],fov=45;
 let dirty=true,lastMove=-1000,lowRes=false,frames=0,stamp=0,fps=0,prev=0;
+const motion={forward:0,right:0,up:0,reset(){}};
 const keys=new Set(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function notice(text,ms=0){
   clearTimeout(msgTimer);$('notice').textContent=text;$('notice').hidden=!text;
@@ -29,9 +30,10 @@ function init(){
     precision highp float;
     uniform highp usampler2D sums;
     uniform float divisor;
+    uniform vec2 renderScale;
     out vec4 result;
     void main(){
-      result=vec4(vec3(texelFetch(sums,ivec2(gl_FragCoord.xy),0).rgb)/divisor,1.);
+      result=vec4(vec3(texelFetch(sums,ivec2(gl_FragCoord.xy*renderScale),0).rgb)/divisor,1.);
     }`);
   gl.useProgram(resolveProgram);
   gl.uniform1i(gl.getUniformLocation(resolveProgram,'sums'),4);
@@ -89,6 +91,7 @@ async function display(next){
   dirty=true;
 }
 function load(file){
+  motion.reset();
   document.activeElement.blur();
   if(file&&!/\.litematic$/i.test(file.name))return notice('请选择 .litematic 文件',4000);
   worker?.terminate();revision++;
@@ -199,7 +202,7 @@ async function official(){
     if(id!==packId)return;
     if(saved)try{await verified(saved.blob,saved.sha);item={...saved,version:saved.version+' 缓存'}}catch{}
     if(id!==packId)return;
-    if(!item){resource((pack?'保留原材质':'基础配色')+' · 更新失败，可在 F2 重试');return}
+    if(!item){resource((pack?'保留原材质':'基础配色')+' · 更新失败，可在设置中重试');return}
   }
   if(id===packId)await applyPack(item.blob,'Mojang '+item.version,id);
 }
@@ -245,10 +248,18 @@ function position(){
   $('position').textContent='XYZ　'+eye.map((x,i)=>(x+scene.low[i]).toFixed(1)).join('　')+'　 /　'+Number(speed.toPrecision(3))+' 格/秒';
 }
 function draw(goal){
-  const scale=Math.min(devicePixelRatio*(lowRes?+$('scale').value:1),2,2560/Math.max(canvas.clientWidth,canvas.clientHeight));
-  const w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale));
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;spp=0}
-  ensureTargets(w,h);
+  // Keep the presentation surface stable. Only the active viewport shrinks
+  // during motion, so the first input after refinement needs no allocation.
+  const cw=canvas.clientWidth,ch=canvas.clientHeight;
+  const scale=Math.min(devicePixelRatio,2,2560/Math.max(cw,ch));
+  const width=Math.max(1,Math.round(cw*scale)),height=Math.max(1,Math.round(ch*scale));
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
+  const factor=lowRes?+$('scale').value:1;
+  const w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
+  if(w!==renderWidth||h!==renderHeight)spp=0;
+  renderWidth=w;renderHeight=h;
+  ensureTargets(width,height);
   const batch=Math.min(goal-spp,spp===0?1:4),points=[];
   for(let i=0;i<batch;i++)points.push(...offset(spp+i,Math.sqrt(goal)));
   const have=renderDetails(w,h,basis());
@@ -270,7 +281,9 @@ function draw(goal){
   gl.drawArrays(gl.TRIANGLES,0,3);
   spp+=batch;
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.viewport(0,0,width,height);
   gl.useProgram(resolveProgram);
+  gl.uniform2f(gl.getUniformLocation(resolveProgram,'renderScale'),w/width,h/height);
   bind(targets[side].tex,4);
   gl.uniform1f(gl.getUniformLocation(resolveProgram,'divisor'),255*spp);
   gl.drawArrays(gl.TRIANGLES,0,3);
@@ -281,10 +294,12 @@ function draw(goal){
 function frame(now){
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
   const held=(...args)=>Number(args.some(k=>keys.has(k)));
-  const a=held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),b=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),u=held('Space')-held('ShiftLeft','ShiftRight');
+  const a=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+motion.forward;
+  const b=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+motion.right;
+  const u=held('Space')-held('ShiftLeft','ShiftRight')+motion.up;
   const length=Math.hypot(a,b,u);
   if(scene&&length){
-    const d=speed*dt/length,c=Math.cos(yaw),s=Math.sin(yaw);
+    const d=speed*dt/Math.max(1,length),c=Math.cos(yaw),s=Math.sin(yaw);
     eye[0]+=(a*c-b*s)*d;eye[1]+=u*d;eye[2]+=(a*s+b*c)*d;
     lastMove=now;dirty=true;
   }
@@ -297,11 +312,11 @@ function frame(now){
   }
   if(now-stamp>500){
     fps=Math.round(frames*1000/(now-stamp));frames=0;stamp=now;
-    if(scene)$('stats').textContent=(lowRes||spp<goal?fps+' FPS':'静止 · 已缓存')+'　'+canvas.width+' × '+canvas.height+'\n采样 '+spp+' / '+goal+' spp　AO '+($('ao').checked?$('strength').value+'%':'关')+'\n区域 '+scene.regions+'　砖块 '+scene.bricks.toLocaleString()+'\n实体 '+scene.entities.length+'　告示牌 '+scene.boards.length+'\n纹理 '+scene.mib+' MiB　方块类型 '+(scene.names.length-1);
+    if(scene)$('stats').textContent=(lowRes||spp<goal?fps+' FPS':'静止 · 已缓存')+'　'+renderWidth+' × '+renderHeight+'\n采样 '+spp+' / '+goal+' spp　AO '+($('ao').checked?$('strength').value+'%':'关')+'\n区域 '+scene.regions+'　砖块 '+scene.bricks.toLocaleString()+'\n实体 '+scene.entities.length+'　告示牌 '+scene.boards.length+'\n纹理 '+scene.mib+' MiB　方块类型 '+(scene.names.length-1);
   }
   requestAnimationFrame(frame);
 }
-function options(){document.activeElement.blur();document.exitPointerLock?.();$('settings').hidden=!$('settings').hidden;keys.clear()}
+function options(){motion.reset();document.activeElement.blur();document.exitPointerLock?.();$('settings').hidden=!$('settings').hidden;keys.clear()}
 function debug(){$('stats').hidden=!$('debug').checked}
 $('fit').onclick=fit;$('options').onclick=options;$('debug').onchange=debug;
 $('latest').onclick=update;
@@ -339,8 +354,9 @@ document.onkeydown=e=>{
   keys.add(e.code);
 };
 document.onkeyup=e=>keys.delete(e.code);
-window.onblur=()=>{keys.clear();document.exitPointerLock?.()};
-canvas.onclick=async()=>{
+window.onblur=()=>{motion.reset();keys.clear();document.exitPointerLock?.()};
+canvas.onclick=async e=>{
+  if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||(!e.pointerType&&document.body.classList.contains('touch')))return;
   $('settings').hidden=true;document.activeElement.blur();
   try{await canvas.requestPointerLock()}catch{notice('无法锁定鼠标，请使用右键拖动',3000)}
 };
@@ -351,7 +367,12 @@ canvas.onmousemove=e=>{
   yaw+=e.movementX*.0015;pitch=clamp(pitch-e.movementY*.0015,-1.56,1.56);
   lastMove=performance.now();dirty=true;
 };
-canvas.onwheel=e=>{e.preventDefault();speed=clamp(speed*1.25**(-Math.sign(e.deltaY)),.01,100000);if(scene)position()};
+function adjustSpeed(steps){
+  speed=clamp(speed*1.25**steps,.01,100000);
+  $('rate').textContent=Number(speed.toPrecision(3))+' 格/秒';
+  if(scene)position();
+}
+canvas.onwheel=e=>{e.preventDefault();adjustSpeed(-Math.sign(e.deltaY))};
 window.ondragover=e=>{e.preventDefault();$('drop').hidden=false};
 window.ondragleave=e=>{if(!e.relatedTarget)$('drop').hidden=true};
 window.ondrop=e=>{e.preventDefault();$('drop').hidden=true;for(const file of e.dataTransfer.files)choose(file)};
