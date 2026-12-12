@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tuff · 投影预览</title>
+<link rel="stylesheet" href="src/viewer.css">
+<header>
+<svg width="27" height="30" viewBox="0 0 28 30"><path fill="#b3f6de" d="M14 0 28 7 14 14 0 7Z"/><path fill="#6fc8aa" d="M0 9 13 15.5V30L0 23Z"/><path fill="#448c80" d="m15 15.5 13-6.5v14l-13 7Z"/></svg>
+<strong>Tuff</strong><small>投影预览 &nbsp; / &nbsp; WebGL 2</small>
+<nav><button id="fit">取景 F</button><button id="options">设置 F2</button><button class="primary" id="open"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 16V4H8L10 6H17V9M2 16L5 9H19L16 16Z"/></svg>打开投影</button></nav>
+</header>
+<main>
+<canvas id="view"></canvas>
+<div id="scene" class="panel"><div id="title">准备预览</div><div id="info"></div></div>
+<div id="stats" class="panel" hidden></div>
+<div id="help" class="panel">点击画面转向　<kbd>WASD</kbd> 移动　<kbd>空格 / Shift</kbd> 升降　滚轮调速　<kbd>Esc</kbd> 释放</div>
+<div id="aim" hidden>+</div>
+<aside id="settings" class="panel" hidden>
+<div class="cap">资源</div><p id="mat">默认材质</p>
+<div class="row"><button id="latest">最新正式版</button><button id="local">导入 JAR / ZIP</button></div>
+<p class="muted">启动时从 Mojang 检查最新正式版，首次下载客户端约 41 MiB。只读游戏贴图，不运行客户端。投影仅在本机处理。</p>
+<label class="row">实体 <span id="entityCount">0</span><input id="entities" type="checkbox" checked></label>
+<label class="row">告示牌和文字 <span id="signCount">0</span><input id="signs" type="checkbox" checked></label>
+<div class="cap">视图</div>
+<label class="row">视野 <span id="angle"></span><input type="range" min="25" max="100" value="45" id="fov"></label>
+<label class="row">移动分辨率<select id="scale"><option value=".35">35%</option><option value=".6" selected>60%</option><option value="1">100%</option></select></label>
+<label class="row">静止采样<select id="still">
+<option value="1">1 样本</option><option value="4">4 样本</option>
+<option value="16" selected>16 样本</option><option value="64">64 样本</option>
+<option value="256">256 样本</option></select></label>
+<label class="row">环境光遮蔽 AO<input type="checkbox" id="ao" checked></label>
+<label class="row">AO 强度 <span id="amount"></span><input type="range" min="0" max="100" value="65" id="strength"></label>
+<label class="row">背景颜色<input id="sky" type="color" value="#9fb8ce"></label>
+<label class="row">调试信息 F3<input type="checkbox" id="debug"></label>
+<button id="example">返回灯塔示例</button>
+<p class="muted">拖入 .litematic 文件或按 Ctrl + O。实体和告示牌可单独开关。</p>
+</aside>
+<div id="notice" class="panel" hidden></div><div id="drop" class="panel" hidden>松开以加载投影或材质包</div>
+</main>
+<footer><progress id="jarProgress" aria-label="客户端 JAR 下载进度" hidden></progress><span id="position">支持 .litematic　·　拖入文件即可预览</span><span id="resource"></span><span><span id="samples">DDA</span><span id="hint">　·　F3 调试</span></span></footer>
+<input type="file" id="file" accept=".litematic" hidden><input type="file" id="jar" accept=".jar,.zip" hidden>
+<script src="src/demo.js"></script>
+<script src="src/loader.js"></script>
+<script src="src/models.js"></script>
+<script src="src/materials.js"></script>
+<script src="src/details.js"></script>
+<script src="src/fluid.js"></script>
+<script src="src/shapes.js"></script>
+<script src="src/view.js"></script>
+<script src="src/viewer.js"></script>
+</html>
